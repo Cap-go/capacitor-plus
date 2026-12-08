@@ -92,6 +92,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
     public static let fileStartIdentifier = "/_capacitor_file_"
     public static let httpInterceptorStartIdentifier = "/_capacitor_http_interceptor_"
     public static let httpInterceptorUrlParam = "u"
+
+    /// Whether `path` addresses one of the bridge's internal proxy routes (local files or the HTTP proxy).
+    /// These are served at the app's own origin, so they must never be loaded as a document.
+    public static func isInternalProxyPath(_ path: String) -> Bool {
+        return path.starts(with: fileStartIdentifier) || path.starts(with: httpInterceptorStartIdentifier)
+    }
     public static let defaultScheme = "capacitor"
 
     public private(set) var webViewAssetHandler: WebViewAssetHandler
@@ -324,6 +330,10 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
             return
         }
 
+        guard !isDisabled(pluginInstance.jsName) else {
+            CAPLog.print("⚡️  Not registering disabled plugin \(pluginInstance.jsName)")
+            return
+        }
         if plugins[pluginInstance.jsName] != nil {
             CAPLog.print("⚡️  Overriding existing registered plugin \(pluginInstance.classForCoder)")
         }
@@ -342,9 +352,18 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         }
     }
 
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private func isDisabled(_ jsName: String) -> Bool {
+        ["CapacitorCookies", "CapacitorHttp", "SystemBars"].contains(jsName) && config.getPluginConfig(jsName).getBoolean("disabled", false)
+    }
+
     func loadPlugin(type: CAPPlugin.Type) -> CapacitorPlugin? {
         guard let plugin = type.init() as? CapacitorPlugin else {
             CAPLog.print("⚡️  Unable to load plugin \(type.classForCoder()). No such module found.")
+            return nil
+        }
+        guard !isDisabled(plugin.jsName) else {
+            CAPLog.print("⚡️  Not registering disabled plugin \(plugin.jsName)")
             return nil
         }
         plugin.load(on: self)
