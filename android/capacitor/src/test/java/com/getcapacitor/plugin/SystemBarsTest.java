@@ -3,17 +3,20 @@ package com.getcapacitor.plugin;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.content.res.Resources;
-import android.util.DisplayMetrics;
+import android.graphics.Color;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
 import android.webkit.WebView;
@@ -109,13 +112,224 @@ public class SystemBarsTest {
         injectSafeAreaCSS.setAccessible(true);
         injectSafeAreaCSS.invoke(plugin, new Object[] { null });
 
-        ArgumentCaptor<String> scriptCaptor = ArgumentCaptor.forClass(String.class);
-        verify(webView).evaluateJavascript(scriptCaptor.capture(), any());
-        String script = scriptCaptor.getValue();
-        assertTrue(script.contains("\"--safe-area-inset-top\", \"10px\""));
-        assertTrue(script.contains("\"--safe-area-inset-left\", \"5px\""));
-        assertTrue(script.contains("\"--safe-area-inset-bottom\", \"7px\""));
-        assertTrue(script.contains("\"--safe-area-inset-right\", \"2px\""));
+            verify(fixture.controller).setAppearanceLightStatusBars(false);
+            verify(fixture.controller).setAppearanceLightNavigationBars(false);
+        }
+    }
+
+    @Test
+    public void getStyleReturnsDefaultBeforeAnyStyleIsSet() {
+        try (StyleFixture fixture = new StyleFixture()) {
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void settingStatusBarStyleLeavesNavigationBarUntouched() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "StatusBar");
+
+            verify(fixture.controller, never()).setAppearanceLightNavigationBars(anyBoolean());
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void defaultStyleUsesDarkAppearanceInNightModeButReportsDefault() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("DEFAULT", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(false);
+            verify(fixture.controller).setAppearanceLightNavigationBars(false);
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void unknownStyleIsTreatedAsDefault() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("PURPLE", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(true);
+            verify(fixture.controller).setAppearanceLightNavigationBars(true);
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void lowercaseStyleIsAccepted() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("dark", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(false);
+            verify(fixture.controller).setAppearanceLightNavigationBars(false);
+            assertEquals("DARK", fixture.getStyle("StatusBar"));
+            assertEquals("DARK", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void configurationChangeKeepsExplicitDarkStyle() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("DARK", "");
+
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
+            fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
+
+            verify(fixture.controller, never()).setAppearanceLightStatusBars(true);
+            verify(fixture.controller, never()).setAppearanceLightNavigationBars(true);
+            assertEquals("DARK", fixture.getStyle("StatusBar"));
+            assertEquals("DARK", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void darkStylePaintsDecorBlackOnLightSystem() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "");
+
+            verify(fixture.decorView).setBackgroundColor(Color.BLACK);
+        }
+    }
+
+    @Test
+    public void lightStylePaintsDecorWhiteOnDarkSystem() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("LIGHT", "");
+
+            verify(fixture.decorView).setBackgroundColor(Color.WHITE);
+        }
+    }
+
+    @Test
+    public void defaultStylePaintsDecorWithThemeBackground() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("DEFAULT", "");
+
+            verify(fixture.decorView).setBackgroundColor(DARK_THEME_BACKGROUND);
+        }
+    }
+
+    @Test
+    public void configurationChangeRepaintsDecorForDefaultStyle() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DEFAULT", "");
+            verify(fixture.decorView).setBackgroundColor(LIGHT_THEME_BACKGROUND);
+
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
+
+            verify(fixture.decorView, atLeastOnce()).setBackgroundColor(DARK_THEME_BACKGROUND);
+        }
+    }
+
+    @Test
+    public void configurationChangeKeepsDecorColorForExplicitStyle() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "");
+
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
+
+            verify(fixture.decorView, never()).setBackgroundColor(LIGHT_THEME_BACKGROUND);
+            verify(fixture.decorView, never()).setBackgroundColor(DARK_THEME_BACKGROUND);
+            verify(fixture.decorView, never()).setBackgroundColor(Color.WHITE);
+        }
+    }
+
+    @Test
+    public void decorColorFollowsStatusBarStyleWhenBarsDiffer() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "StatusBar");
+            fixture.setStyle("LIGHT", "NavigationBar");
+
+            verify(fixture.decorView, times(2)).setBackgroundColor(Color.BLACK);
+            verify(fixture.decorView, never()).setBackgroundColor(Color.WHITE);
+        }
+    }
+
+    private static final int LIGHT_THEME_BACKGROUND = 0xFFFAFAFA;
+    private static final int DARK_THEME_BACKGROUND = 0xFF303030;
+
+    private static class StyleFixture implements AutoCloseable {
+
+        final SystemBars plugin = new SystemBars();
+        final Configuration configuration = mock(Configuration.class);
+        final WindowInsetsControllerCompat controller = mock(WindowInsetsControllerCompat.class);
+        final View decorView = mock(View.class);
+        private final MockedStatic<WindowCompat> windowCompat = mockStatic(WindowCompat.class);
+        private final MockedConstruction<TypedValue> typedValues = mockConstruction(TypedValue.class);
+
+        StyleFixture() {
+            Bridge bridge = mock(Bridge.class);
+            AppCompatActivity activity = mock(AppCompatActivity.class);
+            Resources resources = mock(Resources.class);
+            Context context = mock(Context.class);
+            Window window = mock(Window.class);
+            Resources.Theme theme = mock(Resources.Theme.class);
+
+            configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
+            when(bridge.getActivity()).thenReturn(activity);
+            when(bridge.getContext()).thenReturn(context);
+            when(context.getTheme()).thenReturn(theme);
+            doAnswer((invocation) -> {
+                TypedValue value = invocation.getArgument(1);
+                boolean nightMode = configuration.uiMode == Configuration.UI_MODE_NIGHT_YES;
+                value.data = nightMode ? DARK_THEME_BACKGROUND : LIGHT_THEME_BACKGROUND;
+                return true;
+            })
+                .when(theme)
+                .resolveAttribute(eq(android.R.attr.windowBackground), any(TypedValue.class), anyBoolean());
+            when(activity.getResources()).thenReturn(resources);
+            when(resources.getConfiguration()).thenReturn(configuration);
+            when(activity.getWindow()).thenReturn(window);
+            when(window.getDecorView()).thenReturn(decorView);
+            doAnswer((invocation) -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return null;
+            })
+                .when(bridge)
+                .executeOnMainThread(any(Runnable.class));
+            doAnswer((invocation) -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return true;
+            })
+                .when(decorView)
+                .post(any(Runnable.class));
+            windowCompat.when(() -> WindowCompat.getInsetsController(window, decorView)).thenReturn(controller);
+
+            plugin.setBridge(bridge);
+        }
+
+        void setStyle(String style, String bar) throws Exception {
+            Method setStyle = SystemBars.class.getDeclaredMethod("setStyle", String.class, String.class);
+            setStyle.setAccessible(true);
+            setStyle.invoke(plugin, style, bar);
+        }
+
+        String getStyle(String bar) {
+            PluginCall call = mock(PluginCall.class);
+            when(call.getString("bar", "StatusBar")).thenReturn(bar == null ? "StatusBar" : bar);
+
+            plugin.getStyle(call);
+
+            ArgumentCaptor<JSObject> result = ArgumentCaptor.forClass(JSObject.class);
+            verify(call).resolve(result.capture());
+            return result.getValue().getString("style");
+        }
+
+        @Override
+        public void close() {
+            typedValues.close();
+            windowCompat.close();
+        }
     }
 
     @Test
