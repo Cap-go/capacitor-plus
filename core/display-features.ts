@@ -227,7 +227,9 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
   const forwardToFrames = (posture: DevicePostureType) => {
     win.document.querySelectorAll('iframe, frame').forEach((element) => {
       const frame = (element as HTMLIFrameElement).contentDocument?.defaultView as
-        DisplayFeaturesWindow | null | undefined;
+        | DisplayFeaturesWindow
+        | null
+        | undefined;
       frame?.__osDisplayFeatures?.update({ posture });
     });
   };
