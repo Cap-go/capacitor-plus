@@ -33,8 +33,6 @@ tasks.withType(Javadoc).all { enabled = false }
 apply plugin: 'com.android.library'
 
 if (System.getenv("CAP_PUBLISH") == "true") {
-    apply plugin: 'io.github.gradle-nexus.publish-plugin'
-    apply from: file('../scripts/publish-root.gradle')
     apply from: file('../scripts/publish-module.gradle')
 }
 
