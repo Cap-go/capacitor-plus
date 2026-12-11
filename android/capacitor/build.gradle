@@ -33,8 +33,6 @@ tasks.withType(Javadoc).all { enabled = false }
 apply plugin: 'com.android.library'
 
 if (System.getenv("CAP_PUBLISH") == "true") {
-    apply plugin: 'io.github.gradle-nexus.publish-plugin'
-    apply from: file('../scripts/publish-root.gradle')
     apply from: file('../scripts/publish-module.gradle')
 }
 
@@ -82,6 +80,8 @@ dependencies {
     implementation "androidx.fragment:fragment:$androidxFragmentVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.window:window:$androidxWindowVersion"
+    implementation "androidx.window:window-java:$androidxWindowVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
