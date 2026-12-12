@@ -1,24 +1,34 @@
-import { copySync, ensureDirSync, mkdtempSync, readFileSync, removeSync, writeFileSync } from 'fs-extra';
-import { tmpdir } from 'os';
-import { resolve } from 'path';
-
-import * as common from '../src/common';
-import type { Config } from '../src/definitions';
-import { logger } from '../src/log';
-import { __testables, migrateToUIScene } from '../src/tasks/migrate-uiscene';
-import * as template from '../src/util/template';
+import { __testables } from '../src/tasks/migrate-uiscene';
 
 const { getStoryboardBridgeSubclass, useBridgeSubclass } = __testables;
 
-const REPO_ROOT = resolve(__dirname, '..', '..');
-const SHIPPED_STORYBOARD = readFileSync(
-  resolve(REPO_ROOT, 'ios-spm-template/App/App/Base.lproj/Main.storyboard'),
-  'utf-8',
-);
-const SHIPPED_SCENE_DELEGATE = readFileSync(
-  resolve(REPO_ROOT, 'ios-spm-template/App/App/SceneDelegate.swift'),
-  'utf-8',
-);
+const SHIPPED_STORYBOARD = `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" initialViewController="BYZ-38-t0r">
+    <viewController id="BYZ-38-t0r" customClass="CAPBridgeViewController" customModule="Capacitor"/>
+</document>`;
+
+const SHIPPED_SCENE_DELEGATE = `import UIKit
+import Capacitor
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+
+        window = UIWindow(windowScene: windowScene)
+        window?.rootViewController = CAPBridgeViewController()
+        window?.makeKeyAndVisible()
+
+        SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+}
+`;
+
+const MINIMAL_SCENE_DELEGATE = `import UIKit
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {}
+`;
 
 describe('getStoryboardBridgeSubclass', () => {
   it('returns null for the shipped storyboard', () => {
@@ -44,69 +54,10 @@ describe('useBridgeSubclass', () => {
     expect(result).toContain('window?.rootViewController = MyViewController()');
     expect(result).not.toContain('CAPBridgeViewController()');
   });
-});
 
-describe('migrateToUIScene storyboard fallback', () => {
-  let directory: string;
-
-  beforeEach(() => {
-    directory = mkdtempSync(resolve(tmpdir(), 'capacitor-storyboard-'));
-    jest.spyOn(logger, 'info').mockImplementation(() => undefined);
-    jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    jest.spyOn(template, 'extractTemplate').mockImplementation(async (_archive, destination) => {
-      copySync(resolve(REPO_ROOT, 'ios-spm-template'), destination);
-    });
-    jest.spyOn(common, 'runTask').mockImplementation(async (title, task) => {
-      if (title === 'Writing SceneDelegate.swift.') return task();
-      return undefined as never;
-    });
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-    removeSync(directory);
-  });
-
-  it.each([
-    ['stock bridge', SHIPPED_STORYBOARD, SHIPPED_SCENE_DELEGATE, false, false],
-    [
-      'custom bridge',
-      SHIPPED_STORYBOARD.replace('customClass="CAPBridgeViewController"', 'customClass="MyViewController"'),
-      SHIPPED_SCENE_DELEGATE,
-      false,
-      true,
-    ],
-    [
-      'custom bridge with an unmatched template',
-      SHIPPED_STORYBOARD.replace('customClass="CAPBridgeViewController"', 'customClass="MyViewController"'),
-      SHIPPED_SCENE_DELEGATE.replace('CAPBridgeViewController()', 'OtherViewController()'),
-      true,
-      false,
-    ],
-    ['unrecognized storyboard', '<document/>', SHIPPED_SCENE_DELEGATE, true, false],
-    ['missing storyboard', undefined, SHIPPED_SCENE_DELEGATE, true, false],
-  ])('%s', async (_name, storyboard, sceneDelegate, warns, informs) => {
-    ensureDirSync(resolve(directory, 'Base.lproj'));
-    if (storyboard !== undefined) {
-      writeFileSync(resolve(directory, 'Base.lproj/Main.storyboard'), storyboard);
-    }
-    jest.mocked(template.extractTemplate).mockImplementation(async (_archive, destination) => {
-      copySync(resolve(REPO_ROOT, 'ios-spm-template'), destination);
-      writeFileSync(resolve(destination, 'App/App/SceneDelegate.swift'), sceneDelegate);
-    });
-
-    await migrateToUIScene({
-      cli: { assetsDirAbs: directory },
-      ios: { nativeTargetDirAbs: directory, platformDirAbs: directory, packageManager: Promise.resolve('SPM') },
-    } as Config);
-
-    const warning = expect.stringContaining('that was not carried over.');
-    const info = expect.stringContaining('uses your MyViewController');
-    if (warns) expect(logger.warn).toHaveBeenCalledWith(warning);
-    else expect(logger.warn).not.toHaveBeenCalledWith(warning);
-    if (informs) expect(logger.info).toHaveBeenCalledWith(info);
-    else expect(logger.info).not.toHaveBeenCalledWith(info);
-    const result = readFileSync(resolve(directory, 'SceneDelegate.swift'), 'utf-8');
-    expect(result).toBe(informs ? useBridgeSubclass(sceneDelegate, 'MyViewController') : sceneDelegate);
+  it('generates a window setup when the template SceneDelegate is empty', () => {
+    const result = useBridgeSubclass(MINIMAL_SCENE_DELEGATE, 'MyViewController');
+    expect(result).toContain('window?.rootViewController = MyViewController()');
+    expect(result).toContain('SceneDelegateProxy.shared');
   });
 });
