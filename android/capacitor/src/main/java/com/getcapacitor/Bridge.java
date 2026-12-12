@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.view.View;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
@@ -81,6 +82,7 @@ public class Bridge {
     private static final String LAST_BINARY_VERSION_CODE = "lastBinaryVersionCode";
     private static final String LAST_BINARY_VERSION_NAME = "lastBinaryVersionName";
     private static final String MINIMUM_ANDROID_WEBVIEW_ERROR = "System WebView is not supported";
+    private static final List<String> DISABLEABLE_PLUGINS = Arrays.asList("CapacitorCookies", "CapacitorHttp", "SystemBars");
 
     // The name of the directory we use to look for index.html and the rest of our web assets
     public static final String DEFAULT_WEB_ASSET_DIR = "public";
@@ -104,6 +106,7 @@ public class Bridge {
     // A reference to the containing Fragment if used
     private final Fragment fragment;
     private WebViewLocalServer localServer;
+    private DisplayFeatures displayFeatures;
     private String localUrl;
     private String appUrl;
     private String appUrlConfig;
@@ -232,6 +235,10 @@ public class Bridge {
 
         // Start the local web server
         JSInjector injector = getJSInjector();
+        String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+        if (config.isDisplayFeaturesPolyfillEnabled()) {
+            installDisplayFeatures(allowedOrigin);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
             final String finalAllowedOrigin = allowedOrigin;
@@ -381,6 +388,48 @@ public class Bridge {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether a URL or origin is one the app may load: the app's own scheme and host, or an allowNavigation host.
+     * @param origin the URL or origin to check
+     * @return true if the app may load it
+     */
+    boolean isAllowedOrigin(Uri origin) {
+        Uri appUri = Uri.parse(appUrl);
+        return (
+            origin != null &&
+            ((appUri.getHost().equals(origin.getHost()) && appUri.getScheme().equals(origin.getScheme())) ||
+                appAllowNavigationMask.matches(origin.getHost()))
+        );
+    }
+
+    /**
+     * Whether an origin may use the camera and microphone: the app's own origin (scheme, host and port), or an
+     * allowNavigation host over https, like the bridge message listener accepts.
+     * @param origin the requesting origin
+     * @return true if the origin is trusted
+     */
+    boolean isTrustedOrigin(Uri origin) {
+        return isTrustedOrigin(Uri.parse(appUrl), appAllowNavigationMask, origin);
+    }
+
+    static boolean isTrustedOrigin(Uri appUri, HostMask allowNavigation, Uri origin) {
+        if (origin == null || origin.getHost() == null) {
+            return false;
+        }
+        boolean isAppOrigin =
+            appUri.getScheme().equals(origin.getScheme()) &&
+            appUri.getHost().equals(origin.getHost()) &&
+            effectivePort(appUri) == effectivePort(origin);
+        return isAppOrigin || ("https".equals(origin.getScheme()) && allowNavigation.matches(origin.getHost()));
+    }
+
+    private static int effectivePort(Uri uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "https".equals(uri.getScheme()) ? 443 : "http".equals(uri.getScheme()) ? 80 : -1;
     }
 
     private boolean isNewBinary() {
@@ -672,7 +721,10 @@ public class Bridge {
     public void registerPlugin(Class<? extends Plugin> pluginClass) {
         String pluginId = pluginId(pluginClass);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, pluginClass));
         } catch (InvalidPluginException ex) {
@@ -686,12 +738,20 @@ public class Bridge {
         Class<? extends Plugin> clazz = plugin.getClass();
         String pluginId = pluginId(clazz);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, plugin));
         } catch (InvalidPluginException ex) {
             logInvalidPluginException(clazz);
         }
+    }
+
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private boolean isDisabled(String pluginId) {
+        return DISABLEABLE_PLUGINS.contains(pluginId) && config.getPluginConfiguration(pluginId).getBoolean("disabled", false);
     }
 
     private String pluginId(Class<? extends Plugin> clazz) {
@@ -963,7 +1023,9 @@ public class Bridge {
      */
     private JSInjector getJSInjector() {
         try {
-            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode());
+            boolean cookiesEnabled = config.getPluginConfiguration("CapacitorCookies").isPatchEnabled();
+            boolean httpEnabled = config.getPluginConfiguration("CapacitorHttp").isPatchEnabled();
+            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode(), cookiesEnabled, httpEnabled);
             String bridgeJS = JSExport.getBridgeJS(context);
             String pluginJS = JSExport.getPluginJS(plugins.values());
             String cordovaJS = JSExport.getCordovaJS(context);
@@ -980,6 +1042,20 @@ public class Bridge {
             Logger.error("Unable to export Capacitor JS. App will not function!", ex);
         }
         return null;
+    }
+
+    private void installDisplayFeatures(String allowedOrigin) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                String script = JSExport.getDisplayFeaturesJS(context);
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(allowedOrigin));
+                displayFeatures = new DisplayFeatures(context, webView);
+            } catch (JSExportException | IllegalArgumentException ex) {
+                Logger.error("Unable to install the Display Features polyfill", ex);
+            }
+        } else {
+            Logger.warn("Display Features polyfill not installed: this WebView does not support document start scripts");
+        }
     }
 
     /**
@@ -1259,6 +1335,9 @@ public class Bridge {
      * Handle onStart lifecycle event and notify the plugins
      */
     public void onStart() {
+        if (displayFeatures != null) {
+            displayFeatures.start();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStart();
         }
@@ -1286,6 +1365,9 @@ public class Bridge {
      * Handle onStop lifecycle event and notify the plugins
      */
     public void onStop() {
+        if (displayFeatures != null) {
+            displayFeatures.stop();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStop();
         }
@@ -1306,6 +1388,40 @@ public class Bridge {
      * Handle onDetachedFromWindow lifecycle event
      */
     public void onDetachedFromWindow() {
+        destroyWebView();
+    }
+
+    /**
+     * The host activity's onDetachedFromWindow does not always follow its onDestroy: not when the
+     * activity is destroyed before its window was added, nor when a recreated activity takes the
+     * window over. A WebView can't be destroyed while it is still attached, so destroy it now if it
+     * is in no window, or once it leaves the window. Otherwise its page keeps running.
+     */
+    private void destroyWebViewWhenDetached() {
+        if (!webView.isAttachedToWindow()) {
+            destroyWebView();
+            return;
+        }
+
+        webView.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View view) {}
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    destroyWebView();
+                }
+            }
+        );
+    }
+
+    private void destroyWebView() {
+        if (webViewDestroyed) {
+            return;
+        }
+        webViewDestroyed = true;
         webView.removeAllViews();
         webView.destroy();
     }
