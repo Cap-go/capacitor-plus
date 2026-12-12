@@ -43,6 +43,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // The force unwrap is part of the protocol declaration, so we should keep it.
     // swiftlint:disable:next implicitly_unwrapped_optional
     open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        NotificationCenter.default.post(name: .capacitorWebViewNavigationStarted, object: webView)
         // Reset the bridge on each navigation
         bridge?.reset()
     }
@@ -161,6 +162,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // The force unwrap is part of the protocol declaration, so we should keep it.
     // swiftlint:disable:next implicitly_unwrapped_optional
     open func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        NotificationCenter.default.post(name: .capacitorWebViewNavigationFinished, object: webView)
         if case .initialLoad(let isOpaque) = webViewLoadingState {
             webView.isOpaque = isOpaque
         }
@@ -171,6 +173,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // The force unwrap is part of the protocol declaration, so we should keep it.
     // swiftlint:disable:next implicitly_unwrapped_optional
     open func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        NotificationCenter.default.post(name: .capacitorWebViewNavigationFailed, object: webView, userInfo: ["error": error])
         if case .initialLoad(let isOpaque) = webViewLoadingState {
             webView.isOpaque = isOpaque
             webViewLoadingState = .subsequentLoad
@@ -187,6 +190,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // The force unwrap is part of the protocol declaration, so we should keep it.
     // swiftlint:disable:next implicitly_unwrapped_optional
     open func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        NotificationCenter.default.post(name: .capacitorWebViewNavigationProvisionalFailed, object: webView, userInfo: ["error": error])
         if let errorURL = bridge?.config.errorPathURL {
             webView.load(URLRequest(url: errorURL))
         }
@@ -196,6 +200,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     open func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NotificationCenter.default.post(name: .capacitorWebViewTerminated, object: webView)
         CAPLog.print("⚡️  WebView process terminated")
         bridge?.reset()
         webView.reload()
