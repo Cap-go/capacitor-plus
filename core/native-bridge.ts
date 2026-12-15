@@ -164,8 +164,8 @@ const convertBody = async (
     }
 
     return {
-      data,
-      type,
+      data: uint8ArrayToBase64(encodedData),
+      type: 'file',
       headers: { 'Content-Type': contentType || 'application/octet-stream' },
     };
   } else if (body instanceof URLSearchParams) {
