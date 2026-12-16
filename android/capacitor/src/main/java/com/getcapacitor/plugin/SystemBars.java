@@ -9,6 +9,7 @@ import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -22,6 +23,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.WebViewListener;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.util.WebViewVersion;
 import java.util.Locale;
 
 @CapacitorPlugin
@@ -400,12 +402,14 @@ public class SystemBars extends Plugin {
 
     private Integer getWebViewMajorVersion() {
         PackageInfo info = WebViewCompat.getCurrentWebViewPackage(getContext());
-        if (info != null && info.versionName != null) {
-            String[] versionSegments = info.versionName.split("\\.");
-            return Integer.valueOf(versionSegments[0]);
+        if (info == null) {
+            return 0;
         }
+        return WebViewVersion.parseMajorVersion(info.versionName, WebSettings.getDefaultUserAgent(getContext()));
+    }
 
-        return 0;
+    static int parseWebViewMajorVersion(String versionName) {
+        return WebViewVersion.parseMajorVersion(versionName, null);
     }
 
     private int getBottomInset(Insets systemBarsInsets, Insets imeInsets, boolean keyboardVisible) {
