@@ -4,13 +4,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.intThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -193,7 +194,7 @@ public class SystemBarsTest {
         try (StyleFixture fixture = new StyleFixture()) {
             fixture.setStyle("DARK", "");
 
-            verify(fixture.decorView).setBackgroundColor(Color.BLACK);
+            verify(fixture.background()).setColors(Color.BLACK, Color.BLACK);
         }
     }
 
@@ -203,7 +204,7 @@ public class SystemBarsTest {
             fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
             fixture.setStyle("LIGHT", "");
 
-            verify(fixture.decorView).setBackgroundColor(Color.WHITE);
+            verify(fixture.background()).setColors(Color.WHITE, Color.WHITE);
         }
     }
 
@@ -213,7 +214,7 @@ public class SystemBarsTest {
             fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
             fixture.setStyle("DEFAULT", "");
 
-            verify(fixture.decorView).setBackgroundColor(DARK_THEME_BACKGROUND);
+            verify(fixture.background()).setColors(DARK_THEME_BACKGROUND, DARK_THEME_BACKGROUND);
         }
     }
 
@@ -221,12 +222,12 @@ public class SystemBarsTest {
     public void configurationChangeRepaintsDecorForDefaultStyle() throws Exception {
         try (StyleFixture fixture = new StyleFixture()) {
             fixture.setStyle("DEFAULT", "");
-            verify(fixture.decorView).setBackgroundColor(LIGHT_THEME_BACKGROUND);
+            verify(fixture.background()).setColors(LIGHT_THEME_BACKGROUND, LIGHT_THEME_BACKGROUND);
 
             fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
             fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
 
-            verify(fixture.decorView, atLeastOnce()).setBackgroundColor(DARK_THEME_BACKGROUND);
+            verify(fixture.background(), atLeastOnce()).setColors(DARK_THEME_BACKGROUND, DARK_THEME_BACKGROUND);
         }
     }
 
@@ -238,20 +239,39 @@ public class SystemBarsTest {
             fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
             fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
 
-            verify(fixture.decorView, never()).setBackgroundColor(LIGHT_THEME_BACKGROUND);
-            verify(fixture.decorView, never()).setBackgroundColor(DARK_THEME_BACKGROUND);
-            verify(fixture.decorView, never()).setBackgroundColor(Color.WHITE);
+            verify(fixture.background(), atLeastOnce()).setColors(Color.BLACK, Color.BLACK);
+            verify(fixture.background(), never()).setColors(anyInt(), intThat((color) -> color != Color.BLACK));
+            verify(fixture.background(), never()).setColors(intThat((color) -> color != Color.BLACK), anyInt());
         }
     }
 
     @Test
-    public void decorColorFollowsStatusBarStyleWhenBarsDiffer() throws Exception {
+    public void decorPaintsEachBarWithItsOwnStyle() throws Exception {
         try (StyleFixture fixture = new StyleFixture()) {
             fixture.setStyle("DARK", "StatusBar");
             fixture.setStyle("LIGHT", "NavigationBar");
 
-            verify(fixture.decorView, times(2)).setBackgroundColor(Color.BLACK);
-            verify(fixture.decorView, never()).setBackgroundColor(Color.WHITE);
+            verify(fixture.background()).setColors(Color.BLACK, Color.WHITE);
+        }
+    }
+
+    @Test
+    public void decorPaintsGestureBarStyleWhenStatusBarIsDefault() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "NavigationBar");
+
+            verify(fixture.background()).setColors(LIGHT_THEME_BACKGROUND, Color.BLACK);
+        }
+    }
+
+    @Test
+    public void decorBackgroundIsInstalledOnce() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "StatusBar");
+            fixture.setStyle("LIGHT", "NavigationBar");
+
+            assertEquals(1, fixture.backgrounds.constructed().size());
+            verify(fixture.decorView).setBackground(fixture.background());
         }
     }
 
@@ -266,6 +286,7 @@ public class SystemBarsTest {
         final View decorView = mock(View.class);
         private final MockedStatic<WindowCompat> windowCompat = mockStatic(WindowCompat.class);
         private final MockedConstruction<TypedValue> typedValues = mockConstruction(TypedValue.class);
+        final MockedConstruction<SystemBarsBackground> backgrounds = mockConstruction(SystemBarsBackground.class);
 
         StyleFixture() {
             Bridge bridge = mock(Bridge.class);
@@ -325,8 +346,13 @@ public class SystemBarsTest {
             return result.getValue().getString("style");
         }
 
+        SystemBarsBackground background() {
+            return backgrounds.constructed().get(0);
+        }
+
         @Override
         public void close() {
+            backgrounds.close();
             typedValues.close();
             windowCompat.close();
         }
