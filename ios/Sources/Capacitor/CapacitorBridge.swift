@@ -277,7 +277,7 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
             do {
                 if let pluginJSON = Bundle.main.url(forResource: (config.configURL!.path as NSString).deletingPathExtension, withExtension: "json") {
                     let pluginData = try Data(contentsOf: pluginJSON)
-                    var registrationList = try JSONDecoder().decode(RegistrationList.self, from: pluginData)
+                    let registrationList = try JSONDecoder().decode(RegistrationList.self, from: pluginData)
 
                     for plugin in registrationList.packageClassList {
                         if let pluginClass = NSClassFromString(plugin), pluginClass is CAPPlugin.Type {
