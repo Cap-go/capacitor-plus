@@ -194,7 +194,12 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
 
         if (contentType == null || contentType.isEmpty()) return;
 
-        if (contentType.contains("application/json")) {
+        if (bodyType != null && bodyType.equals("file")) {
+            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
+                os.write(Base64.getDecoder().decode(body.toString()));
+                os.flush();
+            }
+        } else if (contentType.contains("application/json")) {
             JSArray jsArray = null;
             if (body != null) {
                 dataString = body.toString();
