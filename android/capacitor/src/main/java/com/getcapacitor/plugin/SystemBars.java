@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
@@ -23,6 +22,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.WebViewListener;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @CapacitorPlugin
 public class SystemBars extends Plugin {
@@ -41,17 +42,17 @@ public class SystemBars extends Plugin {
     private static final int WEBVIEW_VERSION_WITH_SAFE_AREA_FIX = 140;
 
     static final String viewportMetaJSFunction = """
-        function capacitorSystemBarsCheckMetaViewport() {
-            const meta = document.querySelectorAll("meta[name=viewport]");
-            if (meta.length == 0) {
-                return false;
-            }
-            // get the last found meta viewport tag
-            const metaContent = meta[meta.length - 1].content;
-            return metaContent.includes("viewport-fit=cover");
+    function capacitorSystemBarsCheckMetaViewport() {
+        const meta = document.querySelectorAll("meta[name=viewport]");
+        if (meta.length == 0) {
+            return false;
         }
-        capacitorSystemBarsCheckMetaViewport();
-        """;
+        // get the last found meta viewport tag
+        const metaContent = meta[meta.length - 1].content;
+        return metaContent.includes("viewport-fit=cover");
+    }
+    capacitorSystemBarsCheckMetaViewport();
+    """;
 
     private String insetsHandling = INSETS_HANDLING_CSS;
     private boolean hasViewportCover = false;
@@ -111,8 +112,13 @@ public class SystemBars extends Plugin {
     protected void handleOnConfigurationChanged(Configuration newConfig) {
         super.handleOnConfigurationChanged(newConfig);
 
-        setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
-        setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+        getActivity()
+            .getWindow()
+            .getDecorView()
+            .post(() -> {
+                setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
+                setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+            });
     }
 
     @Override
@@ -186,6 +192,17 @@ public class SystemBars extends Plugin {
         getBridge().executeOnMainThread(() -> {
             setStyle(style, bar);
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void getStyle(final PluginCall call) {
+        String bar = call.getString("bar", BAR_STATUS_BAR);
+
+        getBridge().executeOnMainThread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("style", bar.equals(BAR_GESTURE_BAR) ? currentGestureBarStyle : currentStatusBarStyle);
+            call.resolve(ret);
         });
     }
 
@@ -323,10 +340,10 @@ public class SystemBars extends Plugin {
                       document.documentElement.style.setProperty("--safe-area-inset-left", "%dpx");
                     } catch(e) { console.error('Error injecting safe area CSS:', e); }
                     """,
-                    (int) topPx,
-                    (int) rightPx,
-                    (int) bottomPx,
-                    (int) leftPx
+                    top,
+                    right,
+                    bottom,
+                    left
                 );
 
                 bridge.getWebView().evaluateJavascript(script, null);
@@ -334,21 +351,31 @@ public class SystemBars extends Plugin {
         });
     }
 
-    private void setStyle(String style, String bar) {
-        if (style.equals(STYLE_DEFAULT)) {
-            style = getStyleForTheme();
-        }
+    /**
+     * Converts an inset in physical pixels to whole CSS pixels, rounding up like Chromium does for
+     * `env(safe-area-inset-*)`. Truncating would leave the CSS variables up to 1px smaller than the
+     * real inset (for example 34px instead of 35px for a 97px status bar at density 2.8125), so
+     * content padded with them slips under the system bars.
+     */
+    static int toCssPixels(int insetPx, float density) {
+        return (int) Math.ceil(insetPx / density);
+    }
+
+    private void setStyle(String requestedStyle, String bar) {
+        String upperCaseStyle = requestedStyle.toUpperCase(Locale.US);
+        String style = upperCaseStyle.equals(STYLE_DARK) || upperCaseStyle.equals(STYLE_LIGHT) ? upperCaseStyle : STYLE_DEFAULT;
+        String resolvedStyle = style.equals(STYLE_DEFAULT) ? getStyleForTheme() : style;
 
         Window window = getActivity().getWindow();
         WindowInsetsControllerCompat windowInsetsControllerCompat = getInsetsController(window, window.getDecorView());
         if (bar.isEmpty() || bar.equals(BAR_STATUS_BAR)) {
             currentStatusBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightStatusBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightStatusBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         if (bar.isEmpty() || bar.equals(BAR_GESTURE_BAR)) {
             currentGestureBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         getActivity().getWindow().getDecorView().setBackgroundColor(getThemeColor(getContext(), android.R.attr.windowBackground));
@@ -400,12 +427,7 @@ public class SystemBars extends Plugin {
 
     private Integer getWebViewMajorVersion() {
         PackageInfo info = WebViewCompat.getCurrentWebViewPackage(getContext());
-        if (info != null && info.versionName != null) {
-            String[] versionSegments = info.versionName.split("\\.");
-            return Integer.valueOf(versionSegments[0]);
-        }
-
-        return 0;
+        return info != null ? parseWebViewMajorVersion(info.versionName) : 0;
     }
 
     private int getBottomInset(Insets systemBarsInsets, Insets imeInsets, boolean keyboardVisible) {

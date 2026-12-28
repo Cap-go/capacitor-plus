@@ -397,6 +397,7 @@ This monorepo contains core Capacitor components. The npm workspaces are `androi
 
 * `android`: Capacitor Android Runtime
 * `android-template`: Default Android App installed by the CLI
+* `capacitor-cordova-android-plugins`, `capacitor-cordova-ios-plugins`: Staging projects the CLI uses for Cordova plugin compatibility (only when an app has Cordova plugins)
 * `cli`: Capacitor CLI/Build scripts
 * `core`: Capacitor Core JS library
 * `ios`: Capacitor iOS Runtime

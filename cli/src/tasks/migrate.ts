@@ -1,7 +1,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'fs-extra';
 import { join } from 'path';
 import { rimraf } from 'rimraf';
-import { coerce, gte, lt } from 'semver';
+import { coerce, gte, lt, valid } from 'semver';
 
 import c from '../colors';
 import { getCoreVersion, runTask, checkJDKMajorVersion } from '../common';
@@ -441,8 +441,8 @@ async function installLatestLibs(dependencyManager: string, runInstall: boolean,
   if (!pkgJsonFile) {
     return;
   }
+  const allPlugins = plugins.concat(Object.keys(versionedPlugins));
   const pkgJson: any = JSON.parse(pkgJsonFile);
-
   for (const devDepKey of Object.keys(pkgJson['devDependencies'] || {})) {
     if (libs.includes(devDepKey)) {
       pkgJson['devDependencies'][devDepKey] = coreVersion;
