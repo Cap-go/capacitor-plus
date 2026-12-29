@@ -11,9 +11,11 @@ import {
 } from 'fs-extra';
 import { tmpdir } from 'os';
 import { join, relative, resolve } from 'path';
-import type { PlistObject } from 'plist';
+import type { PlistValue } from 'plist';
 import { build, parse } from 'plist';
 import { extract } from 'tar';
+
+type PlistObject = { [key: string]: PlistValue };
 
 import { getCordovaPlugins } from '../cordova';
 import type { Config } from '../definitions';
