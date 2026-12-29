@@ -169,8 +169,8 @@ var nativeBridge = (function (exports) {
                 type = 'text';
             }
             return {
-                data,
-                type,
+                data: uint8ArrayToBase64(encodedData),
+                type: 'file',
                 headers: { 'Content-Type': contentType || 'application/octet-stream' },
             };
         }
@@ -413,7 +413,7 @@ var nativeBridge = (function (exports) {
                     }
                     return String(msg);
                 }
-                catch (e) {
+                catch (_a) {
                     return '';
                 }
             };
@@ -497,11 +497,8 @@ var nativeBridge = (function (exports) {
                         doPatchHttp = true;
                     }
                 }
-                else if (typeof win.CapacitorHttpAndroidInterface !== 'undefined') {
-                    const isHttpEnabled = win.CapacitorHttpAndroidInterface.isEnabled();
-                    if (isHttpEnabled === true) {
-                        doPatchHttp = true;
-                    }
+                else if (platform === 'android' && typeof win.CapacitorHttpAndroidInterface !== 'undefined') {
+                    doPatchHttp = win.CapacitorHttpAndroidInterface.isEnabled() === true;
                 }
                 if (doPatchHttp) {
                     // fetch patch
@@ -1056,7 +1053,6 @@ var nativeBridge = (function (exports) {
                     });
                 });
             };
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             cap.withPlugin = (_pluginId, _fn) => dummy;
             cap.Exception = CapacitorException;
             initEvents(win, cap);
