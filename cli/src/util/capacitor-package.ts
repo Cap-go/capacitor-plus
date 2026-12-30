@@ -58,11 +58,48 @@ export async function resolveCapacitorPackagePath(config: Config): Promise<strin
   const { packageName, packageJsonPath } = resolved;
   const absolutePath = installDirectory(dirname(packageJsonPath), config.app.rootDir, packageName);
 
-  if (!existsSync(resolve(absolutePath, 'Package.swift'))) {
-    fatal(
-      `The installed ${packageName} has no Package.swift (looked in ${absolutePath}).\n` +
-        `Early 9.0.0 alphas did not ship one; update ${packageName} to build with SPM.`,
-    );
+/**
+ * Points `CapApp-SPM/symlinks/capacitor-ios` at the install, and returns the link. The target is
+ * relative so the link, which lives in the committed native project, stays valid on every machine.
+ *
+ * Generating the Cordova plugin packages resolves the Capacitor package once per plugin, all at the
+ * same time. Calls are queued so that two of them never try to create the same link at once.
+ */
+let linkQueue: Promise<unknown> = Promise.resolve();
+
+function linkCapacitorPackage(installPath: string, config: Config): Promise<string> {
+  const link = join(config.ios.nativeProjectDirAbs, 'CapApp-SPM', 'symlinks', SOURCE_PACKAGE_IDENTITY);
+  const target = relative(dirname(link), installPath);
+
+  const linked = linkQueue.then(async () => {
+    if (readLink(link) !== target && realPath(link) !== realPath(installPath)) {
+      await remove(link);
+      await mkdirp(dirname(link));
+      try {
+        await symlink(target, link, 'dir');
+      } catch (error) {
+        // Creating a directory symlink on Windows needs administrator rights or Developer
+        // Mode. A junction needs neither, so fall back to one instead of failing the sync.
+        // Junction targets are absolute, and the check above accepts the junction on later
+        // syncs by where it resolves rather than by the stored target text.
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') {
+          throw error;
+        }
+        await symlink(resolve(installPath), link, 'junction');
+      }
+    }
+    return link;
+  });
+  linkQueue = linked.catch(() => undefined);
+
+  return linked;
+}
+
+function readLink(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
+  } catch {
+    return undefined;
   }
 
   return absolutePath;
