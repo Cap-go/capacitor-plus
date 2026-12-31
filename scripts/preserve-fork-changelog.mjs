@@ -9,7 +9,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const FORK_SECTION_HEADER = /^#{1,2} \[.*\]\(https:\/\/github\.com\/Cap-go\/capacitor-plus\//;
 
 function splitSections(content) {
-  const lines = content.split('\n');
+  // Drop only the final newline so it is not mistaken for a blank line of the last section.
+  const lines = content.replace(/\n$/, '').split('\n');
   const header = [];
   const sections = [];
   let current = null;
@@ -40,7 +41,14 @@ function splitSections(content) {
 }
 
 function sectionText(section) {
-  return [section.header, ...section.body].join('\n').trimEnd();
+  return [section.header, ...section.body].join('\n');
+}
+
+// Keep each block's own trailing blank lines and add one only when the block has none.
+function joinBlocks(blocks) {
+  return blocks
+    .map((block, index) => (index < blocks.length - 1 && !/\n\s*$/.test(block) ? `${block}\n` : block))
+    .join('\n');
 }
 
 function isForkSection(section) {
@@ -131,9 +139,9 @@ function preserveForkChangelog(syncedPath, forkPath) {
     return synced;
   }
 
-  const blocks = [syncedParsed.header.trimEnd(), ...mergedSections].filter((block) => block.length > 0);
+  const blocks = [syncedParsed.header, ...mergedSections].filter((block) => block.length > 0);
 
-  return `${blocks.join('\n\n')}\n`;
+  return `${joinBlocks(blocks).trimEnd()}\n`;
 }
 
 const syncedPath = process.argv[2];
