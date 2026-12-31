@@ -32,7 +32,7 @@
     "prepublishOnly": "npm run build",
     "rollup": "rollup --config rollup.config.js",
     "transpile": "tsc",
-    "test": "jest",
+    "test": "node --test ../scripts/preserve-fork-changelog.test.mjs && jest",
     "test.watch": "jest --watchAll",
     "test.treeshaking": "node src/tests/build-treeshaking.js"
   },
