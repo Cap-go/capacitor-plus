@@ -1,0 +1,26 @@
+name: Test sync scripts
+
+# Fork-only file, so upstream syncs cannot drop this check by editing a shared file.
+on:
+  push:
+    branches:
+      - plus
+      - 'sync/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-sync-scripts:
+    runs-on: ubuntu-latest
+    # Keep this job capped at 10 minutes; never raise it unless explicitly asked.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test scripts/preserve-fork-changelog.test.mjs
