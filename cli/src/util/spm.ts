@@ -15,8 +15,6 @@ import type { PlistValue } from 'plist';
 import { build, parse } from 'plist';
 import { extract } from 'tar';
 
-type PlistObject = { [key: string]: PlistValue };
-
 import { getCordovaPlugins } from '../cordova';
 import type { Config } from '../definitions';
 import { fatal } from '../errors';
@@ -32,6 +30,8 @@ import {
 } from '../util/capacitor-package';
 import { convertToUnixPath } from '../util/fs';
 import { runCommand } from '../util/subprocess';
+
+type PlistObject = { [key: string]: PlistValue };
 
 export interface SwiftPlugin {
   name: string;

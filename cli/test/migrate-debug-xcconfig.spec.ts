@@ -5,8 +5,6 @@ import { parse } from 'plist';
 import { project as loadXcodeProject } from 'xcode';
 import type { XCBuildConfiguration } from 'xcode';
 
-type PlistObject = { [key: string]: PlistValue };
-
 import type { Config } from '../src/definitions';
 import { logger } from '../src/log';
 import { __testables, removeDebugXcconfig } from '../src/tasks/migrate-debug-xcconfig';
@@ -14,6 +12,8 @@ import { removeInfoPlistDebug } from '../src/util/spm';
 import { removeBaseConfigurationFile } from '../src/util/xcode';
 
 import { mktmp } from './util';
+
+type PlistObject = { [key: string]: PlistValue };
 
 const { classifyDebugXcconfig } = __testables;
 
