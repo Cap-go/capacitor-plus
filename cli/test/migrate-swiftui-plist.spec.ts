@@ -1,12 +1,14 @@
 import { readFileSync, writeFileSync } from 'fs-extra';
 import { join } from 'path';
-import type { PlistObject } from 'plist';
+import type { PlistValue } from 'plist';
 import { parse } from 'plist';
 
 import type { Config } from '../src/definitions';
 import { hasSceneManifest, hasSwiftUISceneManifest, setSwiftUISceneManifest } from '../src/util/spm';
 
 import { mktmp } from './util';
+
+type PlistObject = { [key: string]: PlistValue };
 
 const INFO_PLIST_8_4 = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
