@@ -69,7 +69,7 @@ Required tools (versions match `.github/workflows/ci.yml` on the `plus` branch i
 | Bun | latest (`https://bun.sh/`) | everything (do not use npm or npx) |
 | JDK | 21 | Android (`android/`) |
 | Android SDK | installed through Android Studio; Gradle itself runs through `android/gradlew` | Android |
-| macOS, Xcode 26 and an iOS simulator | CI uses `/Applications/Xcode_26.0.app` | iOS (`ios/`) |
+| macOS, Xcode 27 and an iOS 27 simulator (iPhone 17) | CI tests with Xcode 27.0 and 27.1; `npm run verify -w ios` defaults to iPhone 17 on the newest installed iOS unless `IOS_TEST_DESTINATION` is set | iOS (`ios/`) |
 | SwiftLint | latest (`brew install swiftlint`) | iOS linting, macOS only |
 
 You can only build and test the platforms your machine supports. Without macOS you cannot run the iOS tests locally. Say so in the PR; CI runs them.

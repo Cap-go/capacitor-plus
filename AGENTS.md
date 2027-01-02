@@ -8,17 +8,12 @@ This file provides guidance to AI agents and contributors working on this Capaci
 # Install dependencies
 bun install
 
-# Build the plugin (TypeScript + Rollup + docgen)
-bun run build
-
-# Full verification (iOS, Android, Web)
-bun run verify
-
-# Format code (ESLint + Prettier + SwiftLint)
-bun run fmt
-
-# Lint without fixing
-bun run lint
+npm run build  -w core       # docgen + tsc + rollup
+npm test       -w core       # jest
+npm run build  -w cli
+npm test       -w cli
+npm run verify -w ios        # xcodebuild build + test (macOS; test step targets iPhone 17 on the newest installed iOS unless IOS_TEST_DESTINATION is set)
+npm run verify -w android    # gradlew clean/lint/build/test for :capacitor-android only (not :capacitor-cordova-android)
 ```
 
 ## Development Workflow
